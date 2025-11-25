@@ -1,0 +1,488 @@
+# Campaign Management Implementation Guide
+
+## Step 1: Create CampaignManagement.jsx
+
+Create file: `src/pages/CampaignManagement.jsx`
+
+Copy this EXACT code (492 lines):
+
+```jsx
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { 
+  FaArrowLeft, 
+  FaPlus, 
+  FaTv, 
+  FaBroadcastTower, 
+  FaNewspaper, 
+  FaBook, 
+  FaFilm, 
+  FaLaptop, 
+  FaEdit, 
+  FaTrash, 
+  FaChevronDown, 
+  FaChevronUp 
+} from 'react-icons/fa';
+import { clientAPI } from '../services/api';
+import axios from 'axios';
+import './CampaignManagement.css';
+
+const CampaignManagement = () => {
+  const { clientId } = useParams();
+  const navigate = useNavigate();
+  const [client, setClient] = useState(null);
+  const [campaigns, setCampaigns] = useState([]);
+  const [expandedCampaign, setExpandedCampaign] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+  const [modalType, setModalType] = useState('');
+  const [currentCampaign, setCurrentCampaign] = useState(null);
+
+  const [campaignForm, setCampaignForm] = useState({
+    campaignId: '',
+    campaignName: '',
+    period: '',
+    audienceSize: '',
+    targetAudience: '',
+    marketingObjectives: '',
+    communicationObjectives: ''
+  });
+
+  const [mediumForm, setMediumForm] = useState({
+    comDur: '',
+    spends: '',
+    units: ''
+  });
+
+  const getAuthHeader = () => {
+    return localStorage.getItem('authHeader') || '';
+  };
+
+  useEffect(() => {
+    fetchClient();
+    fetchCampaigns();
+  }, [clientId]);
+
+  const fetchClient = async () => {
+    try {
+      const response = await clientAPI.getClientById(clientId);
+      let clientData = response.data;
+      if (typeof clientData === 'string') {
+        clientData = JSON.parse(clientData);
+      }
+      setClient(clientData);
+    } catch (error) {
+      console.error('Error fetching client:', error);
+    }
+  };
+
+  const fetchCampaigns = async () => {
+    try {
+      const response = await axios.get(
+        `http://localhost:8081/api/campaigns/client/${clientId}`,
+        { headers: { 'Authorization': getAuthHeader() } }
+      );
+      setCampaigns(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      if (error.response?.status !== 404) {
+        console.error('Error fetching campaigns:', error);
+      }
+      setCampaigns([]);
+    }
+  };
+
+  const handleAddCampaign = () => {
+    setCampaignForm({
+      campaignId: '',
+      campaignName: '',
+      period: '',
+      audienceSize: '',
+      targetAudience: '',
+      marketingObjectives: '',
+      communicationObjectives: ''
+    });
+    setCurrentCampaign(null);
+    setModalType('campaign');
+    setShowModal(true);
+  };
+
+  const handleEditCampaign = (campaign) => {
+    setCampaignForm({
+      campaignId: campaign.campaignId,
+      campaignName: campaign.campaignName,
+      period: campaign.period,
+      audienceSize: campaign.audienceSize,
+      targetAudience: campaign.targetAudience,
+      marketingObjectives: campaign.marketingObjectives,
+      communicationObjectives: campaign.communicationObjectives
+    });
+    setCurrentCampaign(campaign);
+    setModalType('campaign');
+    setShowModal(true);
+  };
+
+  const handleDeleteCampaign = async (campaignId) => {
+    if (window.confirm('Are you sure you want to delete this campaign?')) {
+      try {
+        await axios.delete(
+          `http://localhost:8081/api/campaigns/${campaignId}`,
+          { headers: { 'Authorization': getAuthHeader() } }
+        );
+        fetchCampaigns();
+        alert('Campaign deleted successfully');
+      } catch (error) {
+        console.error('Error deleting campaign:', error);
+        alert('Failed to delete campaign');
+      }
+    }
+  };
+
+  const handleSaveCampaign = async (e) => {
+    e.preventDefault();
+    try {
+      if (currentCampaign) {
+        await axios.put(
+          `http://localhost:8081/api/campaigns/${currentCampaign.id}`,
+          campaignForm,
+          { headers: { 'Authorization': getAuthHeader() } }
+        );
+        alert('Campaign updated successfully');
+      } else {
+        await axios.post(
+          `http://localhost:8081/api/campaigns/client/${clientId}`,
+          campaignForm,
+          { headers: { 'Authorization': getAuthHeader() } }
+        );
+        alert('Campaign created successfully');
+      }
+      setShowModal(false);
+      fetchCampaigns();
+    } catch (error) {
+      console.error('Error saving campaign:', error);
+      alert('Failed to save campaign');
+    }
+  };
+
+  const handleAddMedium = (campaign, mediumType) => {
+    setCurrentCampaign(campaign);
+    setModalType(mediumType);
+    setMediumForm({ comDur: '', spends: '', units: '' });
+    setShowModal(true);
+  };
+
+  const handleSaveMedium = async (e) => {
+    e.preventDefault();
+    try {
+      const listKey = `medium${modalType.charAt(0).toUpperCase() + modalType.slice(1)}List`;
+      const mediumData = {
+        ...currentCampaign,
+        [listKey]: [
+          ...(currentCampaign[listKey] || []),
+          mediumForm
+        ]
+      };
+      
+      await axios.put(
+        `http://localhost:8081/api/campaigns/${currentCampaign.id}`,
+        mediumData,
+        { headers: { 'Authorization': getAuthHeader() } }
+      );
+      
+      setShowModal(false);
+      fetchCampaigns();
+      alert('Medium added successfully');
+    } catch (error) {
+      console.error('Error saving medium:', error);
+      alert('Failed to save medium');
+    }
+  };
+
+  const toggleExpand = (campaignId) => {
+    setExpandedCampaign(expandedCampaign === campaignId ? null : campaignId);
+  };
+
+  const getMediumIcon = (type) => {
+    const icons = {
+      tv: <FaTv />,
+      radio: <FaBroadcastTower />,
+      press: <FaNewspaper />,
+      magazine: <FaBook />,
+      cinema: <FaFilm />,
+      digital: <FaLaptop />
+    };
+    return icons[type];
+  };
+
+  const getMediumLabel = (type) => {
+    const labels = {
+      tv: 'TV',
+      radio: 'Radio',
+      press: 'Press',
+      magazine: 'Magazine',
+      cinema: 'Cinema',
+      digital: 'Digital'
+    };
+    return labels[type];
+  };
+
+  const renderMediumSection = (campaign, type) => {
+    const listKey = `medium${type.charAt(0).toUpperCase() + type.slice(1)}List`;
+    const mediumList = campaign[listKey] || [];
+
+    return (
+      <div key={type} className="medium-section">
+        <div className="medium-header">
+          <div className="medium-title">
+            {getMediumIcon(type)}
+            <h4>{getMediumLabel(type)}</h4>
+          </div>
+          <button className="add-medium-btn" onClick={() => handleAddMedium(campaign, type)}>
+            <FaPlus /> Add
+          </button>
+        </div>
+        {mediumList.length > 0 && (
+          <div className="medium-list">
+            <table>
+              <thead>
+                <tr>
+                  <th>Duration</th>
+                  <th>Spends</th>
+                  <th>Units</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mediumList.map((medium, index) => (
+                  <tr key={index}>
+                    <td>{medium.comDur}</td>
+                    <td>${medium.spends}</td>
+                    <td>{medium.units}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="campaign-management-page">
+      <div className="campaign-header">
+        <button className="back-button" onClick={() => navigate('/admin/clients')}>
+          <FaArrowLeft /> Back to Clients
+        </button>
+        {client && (
+          <div className="client-banner">
+            <h2>Campaign Management</h2>
+            <p>Client: {client.companyName} ({client.clientCode})</p>
+          </div>
+        )}
+        <button className="add-campaign-btn" onClick={handleAddCampaign}>
+          <FaPlus /> Add Campaign
+        </button>
+      </div>
+
+      <div className="campaigns-container">
+        {campaigns.length === 0 ? (
+          <div className="no-data">
+            <FaBroadcastTower style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.3 }} />
+            <p>No campaigns found. Add your first campaign to get started.</p>
+          </div>
+        ) : (
+          <div className="campaigns-list">
+            {campaigns.map((campaign) => (
+              <div key={campaign.id} className="campaign-card">
+                <div className="campaign-card-header" onClick={() => toggleExpand(campaign.id)}>
+                  <div className="campaign-info">
+                    <h3>{campaign.campaignName}</h3>
+                    <p className="campaign-id">ID: {campaign.campaignId}</p>
+                  </div>
+                  <div className="campaign-header-actions">
+                    <span className="campaign-period">{campaign.period}</span>
+                    {expandedCampaign === campaign.id ? <FaChevronUp /> : <FaChevronDown />}
+                  </div>
+                </div>
+
+                {expandedCampaign === campaign.id && (
+                  <div className="campaign-card-body">
+                    <div className="campaign-details">
+                      <div className="detail-row">
+                        <strong>Audience Size:</strong>
+                        <span>{campaign.audienceSize}</span>
+                      </div>
+                      <div className="detail-row">
+                        <strong>Target Audience:</strong>
+                        <span>{campaign.targetAudience}</span>
+                      </div>
+                      <div className="detail-row">
+                        <strong>Marketing Objectives:</strong>
+                        <span>{campaign.marketingObjectives}</span>
+                      </div>
+                      <div className="detail-row">
+                        <strong>Communication Objectives:</strong>
+                        <span>{campaign.communicationObjectives}</span>
+                      </div>
+                    </div>
+
+                    <div className="campaign-actions">
+                      <button className="action-btn edit-btn" onClick={() => handleEditCampaign(campaign)}>
+                        <FaEdit /> Edit Campaign
+                      </button>
+                      <button className="action-btn delete-btn" onClick={() => handleDeleteCampaign(campaign.id)}>
+                        <FaTrash /> Delete Campaign
+                      </button>
+                    </div>
+
+                    <div className="media-section">
+                      <h3>Media Types</h3>
+                      <div className="media-grid">
+                        {['tv', 'radio', 'press', 'magazine', 'cinema', 'digital'].map(type =>
+                          renderMediumSection(campaign, type)
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <h2>
+              {modalType === 'campaign'
+                ? currentCampaign ? 'Edit Campaign' : 'Add New Campaign'
+                : `Add ${getMediumLabel(modalType)} Medium`}
+            </h2>
+
+            {modalType === 'campaign' ? (
+              <form onSubmit={handleSaveCampaign}>
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Campaign ID *</label>
+                    <input
+                      type="text"
+                      value={campaignForm.campaignId}
+                      onChange={(e) => setCampaignForm({...campaignForm, campaignId: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Campaign Name *</label>
+                    <input
+                      type="text"
+                      value={campaignForm.campaignName}
+                      onChange={(e) => setCampaignForm({...campaignForm, campaignName: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Period</label>
+                    <input
+                      type="text"
+                      value={campaignForm.period}
+                      onChange={(e) => setCampaignForm({...campaignForm, period: e.target.value})}
+                      placeholder="e.g., Q1 2025"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Audience Size</label>
+                    <input
+                      type="text"
+                      value={campaignForm.audienceSize}
+                      onChange={(e) => setCampaignForm({...campaignForm, audienceSize: e.target.value})}
+                    />
+                  </div>
+                  <div className="form-group full-width">
+                    <label>Target Audience</label>
+                    <input
+                      type="text"
+                      value={campaignForm.targetAudience}
+                      onChange={(e) => setCampaignForm({...campaignForm, targetAudience: e.target.value})}
+                    />
+                  </div>
+                  <div className="form-group full-width">
+                    <label>Marketing Objectives</label>
+                    <textarea
+                      value={campaignForm.marketingObjectives}
+                      onChange={(e) => setCampaignForm({...campaignForm, marketingObjectives: e.target.value})}
+                      rows="3"
+                    />
+                  </div>
+                  <div className="form-group full-width">
+                    <label>Communication Objectives</label>
+                    <textarea
+                      value={campaignForm.communicationObjectives}
+                      onChange={(e) => setCampaignForm({...campaignForm, communicationObjectives: e.target.value})}
+                      rows="3"
+                    />
+                  </div>
+                </div>
+                <div className="modal-actions">
+                  <button type="button" onClick={() => setShowModal(false)} className="cancel-btn">
+                    Cancel
+                  </button>
+                  <button type="submit" className="save-btn">
+                    {currentCampaign ? 'Update' : 'Create'} Campaign
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleSaveMedium}>
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Commercial Duration *</label>
+                    <input
+                      type="text"
+                      value={mediumForm.comDur}
+                      onChange={(e) => setMediumForm({...mediumForm, comDur: e.target.value})}
+                      placeholder="e.g., 30s"
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Spends *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={mediumForm.spends}
+                      onChange={(e) => setMediumForm({...mediumForm, spends: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Units *</label>
+                    <input
+                      type="number"
+                      value={mediumForm.units}
+                      onChange={(e) => setMediumForm({...mediumForm, units: e.target.value})}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="modal-actions">
+                  <button type="button" onClick={() => setShowModal(false)} className="cancel-btn">
+                    Cancel
+                  </button>
+                  <button type="submit" className="save-btn">
+                    Add Medium
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default CampaignManagement;
+```
+
+---
+
+## Step 2: Will be provided in next file...
